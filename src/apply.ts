@@ -75,6 +75,7 @@ export function apply(steps: Step[]): { failed: string[] } {
         if (!tabs.length && !programs.length) rex(["session", "kill", s.sessionId]);
       }
     } catch (e: any) {
+      if (s.do === "removeIfEmpty" && /session.*not found/.test(e.message)) continue; // Rex removed it first
       failed.push(`${line(s)}: ${e.message}`);
     }
   }

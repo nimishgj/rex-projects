@@ -62,3 +62,7 @@ test("a tab opened to start at once takes focus", () => {
   assert.ok(a.layout.block.options.command.includes("--start"));
   assert.deepEqual(a.layout.block.options.command.slice(-3), ["claude:1", "T", "/h/a"]);
 });
+test("a session Rex already removed is not a failure", () => {
+  fakeRex([["session inspect", { fail: 'session target "s0" not found' }]]);
+  assert.deepEqual(apply([{ do: "removeIfEmpty", sessionId: "s0", label: "task" }]).failed, []);
+});
