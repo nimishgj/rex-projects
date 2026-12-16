@@ -2,7 +2,7 @@ import { dirname, join } from "node:path";
 import type { Conversation } from "./conversations.ts";
 import { atPrompt, type Tab } from "./live.ts";
 import { type Step, tabLabel } from "./plan.ts";
-import { api, blockProcess, rex, rexBin, rexJson } from "./rex.ts";
+import { api, blockProcess, nodeBin, rex, rexBin, rexJson } from "./rex.ts";
 
 const BIN = join(dirname(import.meta.dirname), "bin");
 
@@ -20,7 +20,7 @@ export function createTab(sessionId: string, c: Conversation, start: boolean): {
           shell: "none",
           command: [join(BIN, "rp-tab"), ...(start ? ["--start"] : []), c.key, c.title, c.folder],
           cwd: c.folder,
-          env: { RP_NODE: process.execPath, RP_BIN: join(BIN, "rp.ts"), RP_REX: rexBin() },
+          env: { RP_NODE: nodeBin(), RP_BIN: join(BIN, "rp.ts"), RP_REX: rexBin() },
         },
       },
     },

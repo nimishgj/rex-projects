@@ -21,9 +21,9 @@ function home(claude: string) {
   writeFileSync(join(h, ".zshrc"), `export PATH="${h}/bin:$PATH"\n`);
   return h;
 }
-const open = (h: string, rex: string, folder = join(h, "work dir")) => {
+const open = (h: string, rex: string, folder = join(h, "work dir"), title = "Title") => {
   const next = join(h, "next");
-  const r = spawnSync(process.execPath, [RP, "open", "claude:c-1", "Title", folder, "--next", next], { encoding: "utf8", env: { ...process.env, HOME: h, ZDOTDIR: h, RP_REX: rex } });
+  const r = spawnSync(process.execPath, [RP, "open", "--next", next, "--", "claude:c-1", title, folder], { encoding: "utf8", env: { ...process.env, HOME: h, ZDOTDIR: h, RP_REX: rex } });
   return { ...r, next: existsSync(next) ? readFileSync(next, "utf8").split("\n") : [] };
 };
 const WHO: [string, unknown] = ["whoami", { session_id: "s1", window_id: "w1", block_id: "b1" }];
@@ -76,4 +76,9 @@ test("a conversation already running is not started again", async () => {
   } finally {
     other.kill();
   }
+});
+test("a title that looks like an option is just a title", () => {
+  const h = home(":"), r = open(h, fakeRex([WHO]).bin, join(h, "work dir"), "--help me");
+  assert.ok(existsSync(join(h, "started")), r.stderr);
+  assert.equal(r.next[1], "--help me");
 });

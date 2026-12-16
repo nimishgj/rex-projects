@@ -21,11 +21,11 @@ test("nothing starts until Enter is pressed, and closed input ends the tab", () 
 });
 test("Enter opens the conversation with its details unchanged", () => {
   const r = run("\n", ["claude:1", nasty, "/a b"]);
-  assert.deepEqual(r.opened[0].slice(0, 5), ["open", "claude:1", nasty, "/a b", "--next"]);
+  assert.deepEqual([r.opened[0][0], ...r.opened[0].slice(-4)], ["open", "--", "claude:1", nasty, "/a b"]);
 });
 test("the prompt then offers the conversation left open", () => {
-  const r = run("\n\n", ["claude:1", "One", "/a"], `fs.writeFileSync(a[5],"pi:2\\nTwo\\n/b\\n")`);
-  assert.deepEqual(r.opened.map((a) => a.slice(1, 4)), [["claude:1", "One", "/a"], ["pi:2", "Two", "/b"]]);
+  const r = run("\n\n", ["claude:1", "One", "/a"], `fs.writeFileSync(a[2],"pi:2\\nTwo\\n/b\\n")`);
+  assert.deepEqual(r.opened.map((a) => a.slice(-3)), [["claude:1", "One", "/a"], ["pi:2", "Two", "/b"]]);
 });
 test("--start opens at once", () => {
   assert.equal(run("", ["--start", "claude:1", "T", "/a"]).opened.length, 1);

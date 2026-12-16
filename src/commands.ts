@@ -1,0 +1,92 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+import { apply, createTab, describe } from "./apply.ts";
+import { type Agent, CONFIG_PATH, type Config, expandHome, loadConfig, type Project, saveConfig, shortenHome } from "./config.ts";
+import { pickRecent, readConversations, stores } from "./conversations.ts";
+import { keyOf, type Snapshot, snapshot } from "./live.ts";
+import { planSync, projectSessions, skippedTabs } from "./plan.ts";
+import { addProjects, isHidden, projectFor } from "./projects.ts";
+import { api, rexJson } from "./rex.ts";
+
+type Place = { session_id: string; window_id: string };
+const saveIfGrown = (config: Config, projects: Project[]) => {
+  if (projects.length !== config.projects.length) saveConfig(CONFIG_PATH, { ...config, projects });
+};
+
+export function sync(dryRun: boolean): boolean {
+  const home = homedir(), now = Date.now();
+  const config = loadConfig(CONFIG_PATH);
+  const live = snapshot(home);
+  const all = readConversations(stores(home));
+  const titles = new Map(all.map((c) => [c.key, c.title]));
+  for (const r of live.tabs.flatMap((t) => t.running)) r.title ??= titles.get(r.key);
+  const recent = all.filter((c) => c.modified >= now - config.days * 86_400_000);
+  const folders = [...live.tabs.filter((t) => t.sessionLabel !== "fleet").flatMap((t) => t.running), ...recent].map((x) => x.folder);
+  const projects = addProjects(folders.filter((f) => f && !isHidden(f) && existsSync(f)), config.projects, home);
+  const steps = planSync(live, pickRecent(recent, { ...config, projects }, home, now), projects, home);
+  console.log(describe(steps));
+  for (const t of skippedTabs(live)) console.log(`left alone   ${t.sessionLabel} / ${t.label}  (runs in ${t.running[0].folder})`);
+  if (dryRun) return true;
+  saveIfGrown(config, projects);
+  const { failed } = apply(steps);
+  for (const f of failed) console.error(`failed: ${f}`);
+  return !failed.length;
+}
+
+/** The project's Rex session, created when it has none. */
+function ensureSession(project: Project, config: Config, live?: Snapshot): string {
+  const named = rexJson(["ls"]).sessions.find((s: any) => s.label === project.name);
+  if (named) return named.session_id;
+  const home = homedir(), now = Date.now();
+  const recent = pickRecent(readConversations({ ...stores(home), since: now - config.days * 86_400_000 }), config, home, now);
+  return projectSessions(live ?? snapshot(home), recent, config.projects).get(project.name) ?? api("session.create", { label: project.name }).session_id;
+}
+
+export function menu(sessionId?: string): { project?: Project; projects: Project[] } {
+  const { projects } = loadConfig(CONFIG_PATH);
+  const label = rexJson(["ls"]).sessions.find((s: any) => s.session_id === sessionId)?.label;
+  const project = projects.find((p) => p.name === label);
+  return { ...(project ? { project } : {}), projects };
+}
+
+export function newAgent(agent: string, o: { project?: string; dir?: string }): Place {
+  if (agent !== "claude" && agent !== "pi") throw new Error(`"${agent}" is not claude or pi`);
+  const config = loadConfig(CONFIG_PATH);
+  const project = o.project
+    ? config.projects.find((p) => p.name === o.project)
+    : (menu(rexJson(["whoami"]).session_id).project ?? projectFor(process.cwd(), config.projects, homedir()));
+  if (!project) throw new Error(o.project ? `no project named "${o.project}" in ${shortenHome(CONFIG_PATH)}` : "this isn't a project session or folder; add --project NAME");
+  const folder = o.dir ? resolve(expandHome(o.dir)) : project.folder;
+  if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`no such folder: ${folder}`);
+  const id = randomUUID();
+  return createTab(ensureSession(project, config), { key: `${agent}:${id}`, agent: agent as Agent, id, title: "New session", folder, file: "", modified: 0 }, true);
+}
+
+/** Every saved conversation, as items for Rex's command palette. */
+export function list(): object[] {
+  return readConversations(stores())
+    .filter((c) => !isHidden(c.folder))
+    .slice(0, 2000)
+    .map((c) => ({
+      id: c.key,
+      title: `${c.agent} · ${c.title}`,
+      subtitle: shortenHome(c.folder),
+      detail: new Date(c.modified).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+    }));
+}
+
+export function show(key: string): Place {
+  const home = homedir();
+  const c = readConversations(stores(home)).find((x) => x.key === key);
+  if (!c) throw new Error(`no conversation ${key}`);
+  const live = snapshot(home);
+  const tab = live.tabs.find((t) => t.running.some((r) => r.key === key)) ?? live.tabs.find((t) => t.blocks.some((b) => !b.exited && keyOf(b.label) === key));
+  if (tab) return { session_id: tab.sessionId, window_id: tab.windowId };
+  if (!existsSync(c.folder)) throw new Error(`Folder no longer exists: ${c.folder}`);
+  const config = loadConfig(CONFIG_PATH);
+  const projects = addProjects([c.folder], config.projects, home);
+  saveIfGrown(config, projects);
+  return createTab(ensureSession(projectFor(c.folder, projects, home)!, { ...config, projects }, live), c, true);
+}

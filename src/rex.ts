@@ -1,7 +1,25 @@
 // The only file that runs the `rex` command.
 import { execFileSync } from "node:child_process";
+import { accessSync, constants, realpathSync } from "node:fs";
+import { join } from "node:path";
 
-export const rexBin = () => process.env.RP_REX || "rex";
+function which(name: string): string | undefined {
+  for (const dir of (process.env.PATH ?? "").split(":").filter(Boolean)) {
+    try {
+      accessSync(join(dir, name), constants.X_OK);
+      return join(dir, name);
+    } catch {}
+  }
+}
+
+/** Absolute, because tabs and shortcuts don't have the shell's PATH. */
+export const rexBin = () => process.env.RP_REX || which("rex") || "rex";
+
+/** The running Node by its PATH name, which stays valid when Homebrew upgrades it. */
+export function nodeBin(): string {
+  const found = which("node");
+  return found && realpathSync(found) === realpathSync(process.execPath) ? found : process.execPath;
+}
 
 export function rex(args: string[]): string {
   try {

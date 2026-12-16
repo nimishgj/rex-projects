@@ -1,47 +1,41 @@
 #!/usr/bin/env node
-import { homedir } from "node:os";
-import { apply, describe } from "../src/apply.ts";
-import { CONFIG_PATH, loadConfig, saveConfig } from "../src/config.ts";
-import { pickRecent, readConversations, stores } from "../src/conversations.ts";
-import { existsSync } from "node:fs";
-import { snapshot } from "../src/live.ts";
+import { parseArgs } from "node:util";
+import { list, menu, newAgent, show, sync } from "../src/commands.ts";
+import { install } from "../src/install.ts";
 import { open } from "../src/open.ts";
-import { planSync, skippedTabs } from "../src/plan.ts";
-import { addProjects, isHidden } from "../src/projects.ts";
 
 const USAGE = `Usage:
-  rp [sync] [--dry-run]   Put every Claude and pi session under its project in Rex`;
+  rp [sync] [--dry-run]                              Put every Claude and pi session under its project in Rex
+  rp new claude|pi [--project NAME] [--dir FOLDER]   Start an agent in a project
+  rp install                                         Set up the rp command and the Ctrl+Cmd+N shortcut`;
 
-function sync(dryRun: boolean): void {
-  const home = homedir(), now = Date.now();
-  const config = loadConfig(CONFIG_PATH);
-  const live = snapshot(home);
-  const all = readConversations(stores(home));
-  const titles = new Map(all.map((c) => [c.key, c.title]));
-  for (const r of live.tabs.flatMap((t) => t.running)) r.title ??= titles.get(r.key);
-  const recent = all.filter((c) => c.modified >= now - config.days * 86_400_000);
-  const folders = [...live.tabs.filter((t) => t.sessionLabel !== "fleet").flatMap((t) => t.running), ...recent].map((x) => x.folder);
-  const projects = addProjects(folders.filter((f) => f && !isHidden(f) && existsSync(f)), config.projects, home);
-  const steps = planSync(live, pickRecent(recent, { ...config, projects }, home, now), projects, home);
-  console.log(describe(steps));
-  for (const t of skippedTabs(live)) console.log(`left alone   ${t.sessionLabel} / ${t.label}  (runs in ${t.running[0].folder})`);
-  if (dryRun) return;
-  if (projects.length !== config.projects.length) saveConfig(CONFIG_PATH, { ...config, projects });
-  const { failed } = apply(steps);
-  for (const f of failed) console.error(`failed: ${f}`);
-  if (failed.length) process.exitCode = 1;
+const json = (v: unknown) => console.log(JSON.stringify(v));
+
+async function main(): Promise<void> {
+  const { values: o, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      "dry-run": { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" },
+      project: { type: "string" }, dir: { type: "string" }, session: { type: "string" }, next: { type: "string" },
+    },
+  });
+  const [command = "sync", ...args] = positionals;
+  if (o.help || command === "help") return console.log(USAGE);
+  if (command === "sync") {
+    if (!sync(!!o["dry-run"])) process.exitCode = 1;
+  } else if (command === "new") {
+    const place = newAgent(args[0] ?? "", o);
+    if (o.json) json(place);
+  } else if (command === "install") install();
+  // The rest are called by the shortcut and by rp-tab.
+  else if (command === "menu") json(menu(o.session));
+  else if (command === "list") json(list());
+  else if (command === "show") json(show(args[0] ?? ""));
+  else if (command === "open" && o.next) await open(args[0], args[1], args[2], o.next);
+  else throw new Error(`unknown command "${command}"\n${USAGE}`);
 }
 
-try {
-  const [command = "sync", ...rest] = process.argv[2]?.startsWith("--") ? ["sync", ...process.argv.slice(2)] : process.argv.slice(2);
-  const unknown = rest.filter((a) => a !== "--dry-run");
-  if (command === "sync" && !unknown.length) sync(rest.includes("--dry-run"));
-  else if (command === "open" && rest[3] === "--next") await open(rest[0], rest[1], rest[2], rest[4]);
-  else {
-    console.error(USAGE);
-    process.exitCode = command === "help" || rest.includes("--help") ? 0 : 2;
-  }
-} catch (e: any) {
+main().catch((e) => {
   console.error(`rp: ${e.message}`);
   process.exitCode = 1;
-}
+});

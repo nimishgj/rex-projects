@@ -20,7 +20,7 @@ while :; do
   fi
   start=0
   : > "$next"
-  "$RP_NODE" "$RP_BIN" open "$key" "$title" "$folder" --next "$next"
+  "$RP_NODE" "$RP_BIN" open --next "$next" -- "$key" "$title" "$folder"
   if [ -s "$next" ]; then
     { IFS= read -r key; IFS= read -r title; IFS= read -r folder; } < "$next"
   fi
