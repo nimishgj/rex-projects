@@ -6,7 +6,7 @@ import { isHidden, projectFor } from "./projects.ts";
 
 export type Conversation = { key: string; agent: Agent; id: string; title: string; folder: string; file: string; modified: number };
 
-export const STORES = { claudeDir: join(homedir(), ".claude", "projects"), piDir: join(homedir(), ".pi", "agent", "sessions") };
+export const stores = (home = homedir()) => ({ claudeDir: join(home, ".claude", "projects"), piDir: join(home, ".pi", "agent", "sessions") });
 const CHUNK = 256 * 1024;
 
 /** Parsed lines from the start and end of a file. These files can be hundreds of MB. */
@@ -43,12 +43,15 @@ function messageText(content: unknown): string {
 }
 
 function firstMessage(lines: any[]): string {
+  let notice = "";
   for (const l of lines) {
     if (l.isMeta || l.message?.role !== "user") continue;
     const text = cleanTitle(messageText(l.message.content));
-    if (text && !text.startsWith("<")) return text;
+    if (!text || text.startsWith("<")) continue;
+    if (!text.startsWith("The conversation history before this point was compacted")) return text;
+    notice ||= text;
   }
-  return "";
+  return notice;
 }
 
 function parse(agent: Agent, file: string, modified: number): Conversation | undefined {

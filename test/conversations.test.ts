@@ -37,6 +37,11 @@ test("without a title the first real message is used, on one line, cut to 60", (
   assert.ok(t.startsWith("first line yyy"));
   assert.equal(t.length, 60);
 });
+test("a compaction notice is not used as a title", () => {
+  const s = store();
+  s.claude("c", [user("The conversation history before this point was compacted into the following summary: x"), user("real")]);
+  assert.equal(s.read()[0].title, "real");
+});
 test("program-started and empty Claude files are left out", () => {
   const s = store();
   s.claude("a", [user("hi", { entrypoint: "sdk-ts" })]);

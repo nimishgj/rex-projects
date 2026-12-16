@@ -23,9 +23,9 @@ export function keyOf(blockLabel: string): string | undefined {
 
 const program = (p: any) => basename(String(p?.argv0 || p?.name || "")).replace(/^-/, "");
 
-/** True while one of our tabs shows its prompt: the sh script is in front. */
+/** True while one of our tabs shows its prompt. Rex reports the sh script as macOS `login`, which started it. */
 export function atPrompt(process: any): boolean {
-  return !process?.foreground || ["sh", "bash", "dash"].includes(program(process.foreground));
+  return !process?.foreground || ["login", "sh", "bash", "dash"].includes(program(process.foreground));
 }
 
 function runningIn(process: any, block: { id: string; label: string }, home: string): Running | undefined {

@@ -1,0 +1,27 @@
+#!/bin/sh
+# An unloaded conversation: waits for Enter, then runs its agent. Kept in sh so waiting costs almost no memory.
+# Usage: rp-tab [--start] KEY TITLE FOLDER
+start=0
+if [ "$1" = --start ]; then start=1; shift; fi
+key=$1 title=$2 folder=$3
+next=$(mktemp "${TMPDIR:-/tmp}/rp-tab.XXXXXX") || exit 1
+trap 'rm -f "$next"' EXIT
+trap 'exit 0' HUP TERM
+trap : INT
+
+while :; do
+  if [ "$start" = 0 ]; then
+    [ -t 0 ] && stty sane 2>/dev/null
+    printf '\n  \033[2m%s\033[0m\n  %s\n\n  \033[2m%s\033[0m\n\n  Press Enter to open ' "${key%%:*}" "$title" "$folder"
+    read -r _
+    status=$?
+    # Above 128 means Ctrl-C, which only redraws the prompt. Otherwise the input is closed.
+    if [ "$status" -gt 128 ]; then continue; elif [ "$status" -ne 0 ]; then exit 0; fi
+  fi
+  start=0
+  : > "$next"
+  "$RP_NODE" "$RP_BIN" open "$key" "$title" "$folder" --next "$next"
+  if [ -s "$next" ]; then
+    { IFS= read -r key; IFS= read -r title; IFS= read -r folder; } < "$next"
+  fi
+done

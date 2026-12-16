@@ -45,3 +45,8 @@ test("a name Claude derived from the folder is not a title", () => {
   fakeRex([["ls --json", { sessions: [{ session_id: "s1", label: "L" }] }], ["session inspect s1", { windows: [win("w1", "t", [["b1", "shell"]])] }], ["-b b1", proc("claude", 12)]]);
   assert.equal(snapshot(h).tabs[0].running[0].title, undefined);
 });
+test("our prompt is idle when Rex reports macOS login in front", () => {
+  fakeRex([["ls --json", { sessions: [{ session_id: "s1", label: "L" }] }], ["session inspect s1", { windows: [win("w1", "○ x", [["b1", "rp:pi:y"]])] }],
+    ["-b b1", { last_exit: null, foreground: { pid: 5, name: "login", path: "/usr/bin/login" } }]]);
+  assert.deepEqual(snapshot(home()).tabs[0].running, []);
+});

@@ -2,9 +2,10 @@
 import { homedir } from "node:os";
 import { apply, describe } from "../src/apply.ts";
 import { CONFIG_PATH, loadConfig, saveConfig } from "../src/config.ts";
-import { pickRecent, readConversations, STORES } from "../src/conversations.ts";
+import { pickRecent, readConversations, stores } from "../src/conversations.ts";
 import { existsSync } from "node:fs";
 import { snapshot } from "../src/live.ts";
+import { open } from "../src/open.ts";
 import { planSync, skippedTabs } from "../src/plan.ts";
 import { addProjects, isHidden } from "../src/projects.ts";
 
@@ -15,7 +16,7 @@ function sync(dryRun: boolean): void {
   const home = homedir(), now = Date.now();
   const config = loadConfig(CONFIG_PATH);
   const live = snapshot(home);
-  const all = readConversations(STORES);
+  const all = readConversations(stores(home));
   const titles = new Map(all.map((c) => [c.key, c.title]));
   for (const r of live.tabs.flatMap((t) => t.running)) r.title ??= titles.get(r.key);
   const recent = all.filter((c) => c.modified >= now - config.days * 86_400_000);
@@ -35,6 +36,7 @@ try {
   const [command = "sync", ...rest] = process.argv[2]?.startsWith("--") ? ["sync", ...process.argv.slice(2)] : process.argv.slice(2);
   const unknown = rest.filter((a) => a !== "--dry-run");
   if (command === "sync" && !unknown.length) sync(rest.includes("--dry-run"));
+  else if (command === "open" && rest[3] === "--next") await open(rest[0], rest[1], rest[2], rest[4]);
   else {
     console.error(USAGE);
     process.exitCode = command === "help" || rest.includes("--help") ? 0 : 2;
