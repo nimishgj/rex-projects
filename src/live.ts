@@ -16,10 +16,13 @@ export type Tab = {
 };
 export type Snapshot = { sessions: { id: string; label: string }[]; tabs: Tab[] };
 
-/** The conversation key in a block label we wrote, such as `rp:claude:<id>`. */
+/** The conversation key in a block label we wrote: `rp:claude:<id>` or `rp:claude:<id>#pinned`. */
 export function keyOf(blockLabel: string): string | undefined {
-  return /^rp:((claude|pi):.+)$/.exec(blockLabel)?.[1];
+  return /^rp:((claude|pi):.+?)(#pinned)?$/.exec(blockLabel)?.[1];
 }
+/** Pinned tabs stay in the project they were started from, whatever folder their agent runs in. */
+export const blockLabel = (key: string, pinned: boolean) => `rp:${key}${pinned ? "#pinned" : ""}`;
+export const isPinned = (blockLabel: string) => blockLabel.startsWith("rp:") && blockLabel.endsWith("#pinned");
 
 const program = (p: any) => basename(String(p?.argv0 || p?.name || "")).replace(/^-/, "");
 

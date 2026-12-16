@@ -2,19 +2,21 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { conversationOfPid, pidsWith } from "./agents.ts";
 import { type Agent, shortenHome } from "./config.ts";
 import { readConversations, stores } from "./conversations.ts";
-import { snapshot } from "./live.ts";
+import { blockLabel, snapshot } from "./live.ts";
 import { tabLabel } from "./plan.ts";
 import { api, rex, rexJson } from "./rex.ts";
 
-/** Runs through an interactive zsh so the user's own `pi` and `claude` functions apply. */
-export function agentCommand(agent: Agent, exists: boolean): string[] {
-  const flag = agent === "claude" ? (exists ? "--resume" : "--session-id") : exists ? "--session" : "--session-id";
-  // Values travel in the environment: a .zshrc can overwrite positional parameters.
-  return ["zsh", "-ic", `d=$RP_DIR i=$RP_ID; unset RP_DIR RP_ID RP_NODE RP_BIN RP_REX; cd -- "$d" && ${agent} ${flag} "$i"`];
+/** How to start an agent: bin/run-agent.zsh does the work. Values travel in the environment, since a .zshrc can overwrite "$@". */
+export function agentCommand(agent: Agent, id: string, folder: string, exists: boolean): { command: string[]; env: Record<string, string> } {
+  const flag = !exists ? "--session-id" : agent === "claude" ? "--resume" : "--session";
+  return {
+    command: ["zsh", "-ic", 'source "$RP_RUN"'],
+    env: { RP_RUN: join(dirname(import.meta.dirname), "bin", "run-agent.zsh"), RP_AGENT: agent, RP_FLAG: flag, RP_ID: id, RP_DIR: folder },
+  };
 }
 
 function isSaved(agent: Agent, id: string, home: string): boolean {
@@ -54,6 +56,7 @@ export async function open(key: string, title: string, folder: string, next: str
   const home = homedir();
   const agent = key.split(":")[0] as Agent;
   let id = key.slice(agent.length + 1);
+  const pinned = !!process.env.RP_PINNED;
   const offer = () => writeFileSync(next, `${agent}:${id}\n${title}\n${folder}\n`);
   offer();
   if (!existsSync(folder)) return console.log(`\n  Folder no longer exists: ${shortenHome(folder)}`);
@@ -65,13 +68,13 @@ export async function open(key: string, title: string, folder: string, next: str
     quietly(() => {
       const me = rexJson(["whoami"]);
       api("session.set_window_label", { session_id: me.session_id, window_id: me.window_id, label: tabLabel(isOpen, agent, title) });
-      if (`${agent}:${id}` !== key) api("session.set_block_label", { session_id: me.session_id, block_id: me.block_id, label: `rp:${agent}:${id}` });
+      if (`${agent}:${id}` !== key) api("session.set_block_label", { session_id: me.session_id, block_id: me.block_id, label: blockLabel(`${agent}:${id}`, pinned) });
     });
   label(true);
 
-  const [cmd, ...args] = agentCommand(agent, isSaved(agent, id, home));
+  const { command: [cmd, ...args], env } = agentCommand(agent, id, folder, isSaved(agent, id, home));
   process.on("SIGINT", () => {}); // Ctrl-C is for the agent
-  const child = spawn(cmd, args, { stdio: "inherit", env: { ...process.env, RP_DIR: folder, RP_ID: id } });
+  const child = spawn(cmd, args, { stdio: "inherit", env: { ...process.env, ...env } });
   // /clear and /resume switch conversations inside the agent; remember the latest one.
   let agentPid: number | undefined;
   const watch = setInterval(() => {
@@ -87,7 +90,8 @@ export async function open(key: string, title: string, folder: string, next: str
   clearInterval(watch);
 
   const saved = readConversations(stores(home)).find((c) => c.key === `${agent}:${id}`);
-  if (saved) title = saved.title;
+  if (saved) ({ title, folder } = saved);
+  else if (`${agent}:${id}` !== key) title = "New session"; // cleared, then quit before a message was sent
   offer();
   label(false);
 }

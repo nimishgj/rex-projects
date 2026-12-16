@@ -43,6 +43,7 @@ test("the Lua file has real paths filled in", () => {
   const lua = readFileSync(join(s.dir, "rex-projects.lua"), "utf8");
   assert.ok(lua.includes(join(ROOT, "bin/rp.ts")) && lua.includes(s.f.bin));
   assert.doesNotMatch(lua, /@[A-Z]+@/);
+  assert.match(lua, /RP_NODE = NODE/);
 });
 test("a config Rex rejects is put back", () => {
   const s = setup("-- mine\n", [["config check", { fail: "bad lua" }]]);

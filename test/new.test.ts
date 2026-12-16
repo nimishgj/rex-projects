@@ -36,6 +36,8 @@ test("--dir changes the folder but not the project", () => {
   const r = rp("new", "pi", "--project", "a", "--dir", "~/elsewhere", "--json");
   assert.equal(r.made().session_id, "sa");
   assert.equal(r.made().layout.block.options.cwd, join(h, "elsewhere"));
+  assert.match(r.made().layout.block.label, /#pinned$/);
+  assert.equal(r.made().layout.block.options.env.RP_PINNED, "1");
 });
 test("without --project the current Rex session decides", () => {
   assert.equal(setup().rp("new", "claude", "--json").made().session_id, "sa");
@@ -89,4 +91,19 @@ test("show names a deleted folder and opens nothing", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /Folder no longer exists: \/nope\/gone/);
   assert.ok(!f.calls().some((c) => c.includes("session.new_window")));
+});
+test("show skips a tab that has moved on to another conversation", () => {
+  const { h, rp } = setup([["session inspect sx", { windows: [{ window_id: "w7", label: "x", layers: [{ blocks: [{ block_id: "b7", label: "rp:claude:1" }] }] }] }],
+    ["-b b7", { last_exit: null, foreground: { pid: 77, argv0: "claude", cwd: "/w" } }]]);
+  writeFileSync(join(h, ".claude/projects/p/1.jsonl"), "");
+  mkdirSync(join(h, ".claude/sessions"));
+  writeFileSync(join(h, ".claude/sessions/77.json"), JSON.stringify({ pid: 77, sessionId: "2" }));
+  saved(h, "1", join(h, "a"));
+  assert.equal(rp("show", "claude:1", "--json").json().window_id, "w");
+});
+test("tabs use the Node path the shortcut was installed with", () => {
+  process.env.RP_NODE = "/bin/ls"; // any file that exists
+  try {
+    assert.equal(setup().rp("new", "pi", "--project", "a").made().layout.block.options.env.RP_NODE, "/bin/ls");
+  } finally { delete process.env.RP_NODE; }
 });

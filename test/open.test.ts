@@ -29,11 +29,8 @@ const open = (h: string, rex: string, folder = join(h, "work dir"), title = "Tit
 const WHO: [string, unknown] = ["whoami", { session_id: "s1", window_id: "w1", block_id: "b1" }];
 
 test("each agent is resumed or started with its own flags", () => {
-  const last = (c: string[]) => [c[0], c[1], /&& (.*)$/.exec(c[2])![1]];
-  assert.deepEqual(last(agentCommand("claude", true)), ["zsh", "-ic", 'claude --resume "$i"']);
-  assert.deepEqual(last(agentCommand("claude", false)), ["zsh", "-ic", 'claude --session-id "$i"']);
-  assert.deepEqual(last(agentCommand("pi", true)), ["zsh", "-ic", 'pi --session "$i"']);
-  assert.deepEqual(last(agentCommand("pi", false)), ["zsh", "-ic", 'pi --session-id "$i"']);
+  const flag = (agent: "claude" | "pi", exists: boolean) => agentCommand(agent, "i", "/d", exists).env.RP_FLAG;
+  assert.deepEqual([flag("claude", true), flag("claude", false), flag("pi", true), flag("pi", false)], ["--resume", "--session-id", "--session", "--session-id"]);
 });
 test("a saved conversation resumes in its folder and the dot follows it", () => {
   const h = home(":"), f = fakeRex([WHO]);
@@ -81,4 +78,31 @@ test("a title that looks like an option is just a title", () => {
   const h = home(":"), r = open(h, fakeRex([WHO]).bin, join(h, "work dir"), "--help me");
   assert.ok(existsSync(join(h, "started")), r.stderr);
   assert.equal(r.next[1], "--help me");
+});
+for (const [kind, zshrc] of [["a plain command", ""], ["a zsh function", 'claude() { command claude "$@" }\n'], ["an alias", "alias claude='command claude'\n"]])
+  test(`Ctrl-Z does not lose an agent started as ${kind}`, () => {
+    const h = home(`kill -TSTP $$\nkill -TSTP $$\necho yes > "$HOME/continued"`);
+    writeFileSync(join(h, ".zshrc"), readFileSync(join(h, ".zshrc"), "utf8") + zshrc);
+    // script gives it a terminal, which job control needs.
+    const r = spawnSync("/usr/bin/script", ["-q", "/dev/null", process.execPath, RP, "open", "--next", join(h, "next"), "--", "claude:c-1", "T", join(h, "work dir")],
+      { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 10_000, env: { ...process.env, HOME: h, ZDOTDIR: h, RP_REX: fakeRex([WHO]).bin } });
+    assert.ok(existsSync(join(h, "continued")), r.stdout);
+    assert.equal(r.signal, null);
+  });
+test("switching to a conversation from another folder offers that folder", () => {
+  const h = home(`echo "{\\"pid\\":$$,\\"sessionId\\":\\"c-2\\"}" > "$HOME/.claude/sessions/$$.json"
+echo '{"type":"user","cwd":"/w","entrypoint":"cli","message":{"role":"user","content":"second"}}' > "$HOME/.claude/projects/p/c-2.jsonl"
+sleep 3; rm "$HOME/.claude/sessions/$$.json"`);
+  assert.equal(open(h, fakeRex([WHO]).bin).next[2], "/w");
+});
+test("a cleared conversation without messages is offered as a new session", () => {
+  const h = home(`echo "{\\"pid\\":$$,\\"sessionId\\":\\"c-2\\"}" > "$HOME/.claude/sessions/$$.json"; sleep 3; rm "$HOME/.claude/sessions/$$.json"`);
+  assert.deepEqual(open(h, fakeRex([WHO]).bin).next.slice(0, 2), ["claude:c-2", "New session"]);
+});
+test("a tab kept in its project stays marked when its conversation changes", () => {
+  const h = home(`echo "{\\"pid\\":$$,\\"sessionId\\":\\"c-2\\"}" > "$HOME/.claude/sessions/$$.json"; sleep 3; rm "$HOME/.claude/sessions/$$.json"`);
+  const f = fakeRex([WHO]);
+  process.env.RP_PINNED = "1";
+  try { open(h, f.bin); } finally { delete process.env.RP_PINNED; }
+  assert.equal(JSON.parse(f.calls().find((c) => c.includes("session.set_block_label"))!.at(-1)!).label, "rp:claude:c-2#pinned");
 });

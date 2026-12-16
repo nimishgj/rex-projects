@@ -1,6 +1,6 @@
 import { type Agent, type Project, RESERVED } from "./config.ts";
 import type { Conversation } from "./conversations.ts";
-import { keyOf, type Snapshot, type Tab } from "./live.ts";
+import { isPinned, keyOf, type Snapshot, type Tab } from "./live.ts";
 import { isHidden, projectFor } from "./projects.ts";
 
 /** `sessionId` is set when the project already has a Rex session. */
@@ -12,7 +12,7 @@ export type Step =
   | { do: "close"; tab: Tab }
   | { do: "removeIfEmpty"; sessionId: string; label: string };
 
-const cut = (s: string) => [...s].slice(0, 128).join("");
+const cut = (s: string) => [...s].slice(0, 128).join("").trimEnd(); // Rex trims labels too
 
 export function tabLabel(open: boolean, agent: Agent, title: string): string {
   return cut(`${open ? "●" : "○"} ${agent} · ${title}`);
@@ -38,6 +38,20 @@ export function projectSessions(s: Snapshot, recent: Map<string, Conversation[]>
       out.set(p.name, best[0]);
       claimed.add(best[0]);
     }
+  }
+  return out;
+}
+
+function keptProject(tab: Tab, projects: Project[]): Project | undefined {
+  return tab.blocks.some((b) => isPinned(b.label)) ? projects.find((p) => p.name === tab.sessionLabel) : undefined;
+}
+
+/** Conversations in pinned tabs, with the project each stays in. */
+export function keptIn(s: Snapshot, projects: Project[]): Map<string, Project> {
+  const out = new Map<string, Project>();
+  for (const t of s.tabs) {
+    const project = keptProject(t, projects);
+    if (project) for (const key of [...t.blocks.map((b) => keyOf(b.label)), ...t.running.map((r) => r.key)]) if (key) out.set(key, project);
   }
   return out;
 }
@@ -70,7 +84,7 @@ export function planSync(s: Snapshot, recent: Map<string, Conversation[]>, proje
     const own = tab.blocks.map((b) => keyOf(b.label)).find(Boolean);
     const first = tab.running[0];
     if (first) {
-      const project = isHidden(first.folder) ? undefined : projectFor(first.folder, projects, home);
+      const project = keptProject(tab, projects) ?? (isHidden(first.folder) ? undefined : projectFor(first.folder, projects, home));
       if (!project) continue;
       place(tab, project);
       const title = first.title ?? wanted.get(first.key)?.conversation.title ?? "untitled";

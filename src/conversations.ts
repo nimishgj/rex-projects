@@ -1,7 +1,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import type { Agent, Config } from "./config.ts";
+import type { Agent, Config, Project } from "./config.ts";
 import { isHidden, projectFor } from "./projects.ts";
 
 export type Conversation = { key: string; agent: Agent; id: string; title: string; folder: string; file: string; modified: number };
@@ -33,7 +33,7 @@ function edges(file: string): any[] {
 }
 
 export function cleanTitle(text: string): string {
-  return [...text.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ").trim()].slice(0, 60).join("");
+  return [...text.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ").trim()].slice(0, 60).join("").trimEnd();
 }
 
 function messageText(content: unknown): string {
@@ -96,12 +96,12 @@ export function readConversations(o: { claudeDir: string; piDir: string; since?:
   return out.sort((a, b) => b.modified - a.modified);
 }
 
-/** The newest conversations of each project, by project folder. */
-export function pickRecent(cs: Conversation[], c: Config, home: string, now: number): Map<string, Conversation[]> {
+/** The newest conversations of each project, by project folder. `kept` overrides the project of some. */
+export function pickRecent(cs: Conversation[], c: Config, home: string, now: number, kept = new Map<string, Project>()): Map<string, Conversation[]> {
   const out = new Map<string, Conversation[]>();
   for (const x of cs) {
     if (x.modified < now - c.days * 86_400_000 || isHidden(x.folder) || !existsSync(x.folder)) continue;
-    const p = projectFor(x.folder, c.projects, home);
+    const p = kept.get(x.key) ?? projectFor(x.folder, c.projects, home);
     if (!p) continue;
     const list = out.get(p.folder) ?? [];
     if (list.length < c.recentPerProject) out.set(p.folder, [...list, x]);

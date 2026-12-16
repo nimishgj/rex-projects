@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { pickRecent, readConversations, type Conversation } from "../src/conversations.ts";
+import { cleanTitle, pickRecent, readConversations, type Conversation } from "../src/conversations.ts";
 
 function store() {
   const root = mkdtempSync(join(tmpdir(), "rp-"));
@@ -92,4 +92,14 @@ test("recent picks the newest few per project and skips old, hidden and deleted 
   const r = pickRecent(cs, { recentPerProject: 10, days: 14, projects }, homedir(), now);
   assert.deepEqual([...r.keys()], [here]);
   assert.deepEqual(r.get(here)!.map((x) => x.id), Array.from({ length: 10 }, (_, i) => "n" + i));
+});
+test("a title cut at a space does not end in one", () => {
+  assert.equal(cleanTitle("x".repeat(59) + " more"), "x".repeat(59));
+});
+test("a conversation kept in another project counts there", () => {
+  const now = Date.now(), folder = import.meta.dirname;
+  const a = { name: "a", folder: "/h/a", agent: "claude" as const };
+  const c: Conversation = { key: "pi:1", agent: "pi", id: "1", title: "t", folder, file: "", modified: now };
+  const r = pickRecent([c], { recentPerProject: 10, days: 14, projects: [a] }, homedir(), now, new Map([["pi:1", a]]));
+  assert.deepEqual([...r.keys()], ["/h/a"]);
 });

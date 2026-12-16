@@ -6,7 +6,7 @@ import { apply, createTab, describe } from "./apply.ts";
 import { type Agent, CONFIG_PATH, type Config, expandHome, loadConfig, type Project, saveConfig, shortenHome } from "./config.ts";
 import { pickRecent, readConversations, stores } from "./conversations.ts";
 import { keyOf, type Snapshot, snapshot } from "./live.ts";
-import { planSync, projectSessions, skippedTabs } from "./plan.ts";
+import { keptIn, planSync, projectSessions, skippedTabs } from "./plan.ts";
 import { addProjects, isHidden, projectFor } from "./projects.ts";
 import { api, rexJson } from "./rex.ts";
 
@@ -23,9 +23,10 @@ export function sync(dryRun: boolean): boolean {
   const titles = new Map(all.map((c) => [c.key, c.title]));
   for (const r of live.tabs.flatMap((t) => t.running)) r.title ??= titles.get(r.key);
   const recent = all.filter((c) => c.modified >= now - config.days * 86_400_000);
-  const folders = [...live.tabs.filter((t) => t.sessionLabel !== "fleet").flatMap((t) => t.running), ...recent].map((x) => x.folder);
+  const kept = keptIn(live, config.projects);
+  const folders = [...live.tabs.filter((t) => t.sessionLabel !== "fleet").flatMap((t) => t.running), ...recent].filter((x) => !kept.has(x.key)).map((x) => x.folder);
   const projects = addProjects(folders.filter((f) => f && !isHidden(f) && existsSync(f)), config.projects, home);
-  const steps = planSync(live, pickRecent(recent, { ...config, projects }, home, now), projects, home);
+  const steps = planSync(live, pickRecent(recent, { ...config, projects }, home, now, kept), projects, home);
   console.log(describe(steps));
   for (const t of skippedTabs(live)) console.log(`left alone   ${t.sessionLabel} / ${t.label}  (runs in ${t.running[0].folder})`);
   if (dryRun) return true;
@@ -61,7 +62,8 @@ export function newAgent(agent: string, o: { project?: string; dir?: string }): 
   const folder = o.dir ? resolve(expandHome(o.dir)) : project.folder;
   if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`no such folder: ${folder}`);
   const id = randomUUID();
-  return createTab(ensureSession(project, config), { key: `${agent}:${id}`, agent: agent as Agent, id, title: "New session", folder, file: "", modified: 0 }, true);
+  const pinned = projectFor(folder, config.projects, homedir()) !== project;
+  return createTab(ensureSession(project, config), { key: `${agent}:${id}`, agent: agent as Agent, id, title: "New session", folder, file: "", modified: 0 }, true, pinned);
 }
 
 /** Every saved conversation, as items for Rex's command palette. */
@@ -82,7 +84,7 @@ export function show(key: string): Place {
   const c = readConversations(stores(home)).find((x) => x.key === key);
   if (!c) throw new Error(`no conversation ${key}`);
   const live = snapshot(home);
-  const tab = live.tabs.find((t) => t.running.some((r) => r.key === key)) ?? live.tabs.find((t) => t.blocks.some((b) => !b.exited && keyOf(b.label) === key));
+  const tab = live.tabs.find((t) => t.running.some((r) => r.key === key)) ?? live.tabs.find((t) => !t.running.length && t.blocks.some((b) => !b.exited && keyOf(b.label) === key));
   if (tab) return { session_id: tab.sessionId, window_id: tab.windowId };
   if (!existsSync(c.folder)) throw new Error(`Folder no longer exists: ${c.folder}`);
   const config = loadConfig(CONFIG_PATH);

@@ -33,24 +33,26 @@ test("one failure is reported and the rest still run", () => {
   assert.match(r.failed[0], /w1.*gone/);
   assert.equal(f.calls().length, 2);
 });
-test("a tab that started running since the plan is not closed", () => {
-  const f = fakeRex([["process", { last_exit: null, foreground: { pid: 1, argv0: "claude", path: "/x/claude", cwd: "/" } }]]);
+const one = (b: string[]) => ({ windows: [{ window_id: "w1", layers: [{ blocks: b.map((block_id) => ({ block_id })) }] }] });
+const prompt = { last_exit: null, foreground: { pid: 1, name: "login" } };
+const closed = (answers: [string, unknown][]) => {
+  const f = fakeRex(answers);
   apply([{ do: "close", tab: tab("w1") }]);
-  assert.ok(!f.calls().some((x) => x.includes("session.close_window")));
-});
-test("an idle tab is closed", () => {
-  const f = fakeRex([["process", { last_exit: null, foreground: { pid: 1, argv0: "/bin/sh", path: "/bin/sh", cwd: "/" } }]]);
-  apply([{ do: "close", tab: tab("w1") }]);
-  assert.ok(f.calls().some((x) => x.includes("session.close_window")));
-});
-test("a session is removed only when it really has no tabs", () => {
-  const step = { do: "removeIfEmpty" as const, sessionId: "s0", label: "task" };
-  let f = fakeRex([["session inspect", { windows: [{}] }]]);
-  apply([step]);
-  assert.ok(!f.calls().some((x) => x.includes("kill")));
-  f = fakeRex([["session inspect", { windows: [] }]]);
-  apply([step]);
-  assert.deepEqual(f.calls().at(-1), ["session", "kill", "s0"]);
+  return f.calls().some((x) => x.includes("session.close_window"));
+};
+test("an idle tab is closed", () => assert.ok(closed([["session inspect", one(["bw1"])], ["process", prompt]])));
+test("a tab that started running since the plan is not closed", () =>
+  assert.ok(!closed([["session inspect", one(["bw1"])], ["process", { last_exit: null, foreground: { pid: 1, argv0: "claude" } }]])));
+test("a tab that was split since the plan is not closed", () => assert.ok(!closed([["session inspect", one(["bw1", "new"])], ["process", prompt]])));
+test("a session is removed only when it has no tabs and no detached programs", () => {
+  const killed = (windows: unknown[], blocks: unknown[]) => {
+    const f = fakeRex([["session inspect", { windows }], ["session.list_blocks", { blocks }]]);
+    apply([{ do: "removeIfEmpty", sessionId: "s0", label: "task" }]);
+    return f.calls().some((x) => x.join(" ") === "session kill s0");
+  };
+  assert.ok(killed([], []));
+  assert.ok(!killed([{}], []));
+  assert.ok(!killed([], [{ block_id: "detached" }]));
 });
 test("a tab opened to start at once takes focus", () => {
   const f = fakeRex([["session.new_window", { window_id: "w" }]]);

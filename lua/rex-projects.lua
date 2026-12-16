@@ -3,7 +3,7 @@ local NODE, RP, REX = "@NODE@", "@RP@", "@REX@"
 local HOME = os.getenv("HOME")
 
 local function rp(...)
-  local r, err = rex.exec({ NODE, RP, ... }, { env = { RP_REX = REX }, timeout = 30 })
+  local r, err = rex.exec({ NODE, RP, ... }, { env = { RP_REX = REX, RP_NODE = NODE }, timeout = 30 })
   if r == nil then error(err, 0) end
   if not r.ok then error((r.stderr:gsub("^rp: ", ""):gsub("%s+$", "")), 0) end
   return rex.json.decode(r.stdout)

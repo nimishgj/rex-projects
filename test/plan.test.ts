@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planSync, skippedTabs, tabLabel, type Step } from "../src/plan.ts";
+import { keptIn, planSync, skippedTabs, tabLabel, type Step } from "../src/plan.ts";
 import type { Snapshot, Tab } from "../src/live.ts";
 import type { Project } from "../src/config.ts";
 import type { Conversation } from "../src/conversations.ts";
@@ -10,9 +10,9 @@ const B: Project = { name: "b", folder: "/h/b", agent: "claude" };
 const conv = (id: string, folder = "/h/a"): Conversation => ({ key: `claude:${id}`, agent: "claude", id, title: `T${id}`, folder, file: "", modified: 1 });
 const run = (id: string, folder = "/h/a", title: string | undefined = `T${id}`) => ({ key: `claude:${id}`, agent: "claude" as const, folder, title });
 let n = 0;
-const tab = (session: string, label: string, o: Partial<Tab> & { rp?: string; exited?: boolean; panes?: number } = {}): Tab => ({
+const tab = (session: string, label: string, o: Partial<Tab> & { rp?: string; pinned?: boolean; exited?: boolean; panes?: number } = {}): Tab => ({
   sessionId: "s:" + session, sessionLabel: session, windowId: "w" + ++n, label, running: o.running ?? [],
-  blocks: Array.from({ length: o.panes ?? 1 }, (_, i) => ({ id: `b${n}.${i}`, label: i === 0 && o.rp ? `rp:claude:${o.rp}` : "shell", exited: i === 0 && !!o.exited })),
+  blocks: Array.from({ length: o.panes ?? 1 }, (_, i) => ({ id: `b${n}.${i}`, label: i === 0 && o.rp ? `rp:claude:${o.rp}${o.pinned ? "#pinned" : ""}` : "shell", exited: i === 0 && !!o.exited })),
 });
 const snap = (...tabs: Tab[]): Snapshot => ({ tabs, sessions: [...new Set(tabs.map((t) => t.sessionLabel))].map((l) => ({ id: "s:" + l, label: l })) });
 const plan = (s: Snapshot, recent: Conversation[] = [], projects = [A, B]) => {
@@ -91,4 +91,12 @@ test("tab labels stay within Rex's 128 characters", () => {
 test("agents in temporary folders are reported as skipped", () => {
   const t = tab("y", "z", { running: [run("2", "/private/tmp/q")] });
   assert.deepEqual(skippedTabs(snap(t, tab("a", "x", { running: [run("1")] }), tab("fleet", "m", { running: [run("3", "/tmp")] }))), [t]);
+});
+test("an agent started in another folder stays in the project it was started from", () => {
+  const t = tab("a", "● claude · T1", { rp: "1", pinned: true, running: [run("1", "/h/b")] });
+  assert.deepEqual(plan(snap(t)), []);
+  assert.deepEqual([...keptIn(snap(t), [A, B])], [["claude:1", A]]);
+});
+test("a label cut at a space matches what Rex stores", () => {
+  assert.doesNotMatch(tabLabel(true, "pi", "x".repeat(120) + " yy"), / $/);
 });

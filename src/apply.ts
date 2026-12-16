@@ -1,13 +1,13 @@
 import { dirname, join } from "node:path";
 import type { Conversation } from "./conversations.ts";
-import { atPrompt, type Tab } from "./live.ts";
+import { atPrompt, blockLabel, type Tab } from "./live.ts";
 import { type Step, tabLabel } from "./plan.ts";
 import { api, blockProcess, nodeBin, rex, rexBin, rexJson } from "./rex.ts";
 
 const BIN = join(dirname(import.meta.dirname), "bin");
 
 /** Add a tab for a conversation. With `start`, its agent starts at once and the tab takes focus. */
-export function createTab(sessionId: string, c: Conversation, start: boolean): { session_id: string; window_id: string } {
+export function createTab(sessionId: string, c: Conversation, start: boolean, pinned = false): { session_id: string; window_id: string } {
   const r = api("session.new_window", {
     session_id: sessionId,
     window_label: tabLabel(start, c.agent, c.title),
@@ -15,12 +15,12 @@ export function createTab(sessionId: string, c: Conversation, start: boolean): {
     layout: {
       block: {
         flavor: "com.superlogical.terminal.shell",
-        label: `rp:${c.key}`,
+        label: blockLabel(c.key, pinned),
         options: {
           shell: "none",
           command: [join(BIN, "rp-tab"), ...(start ? ["--start"] : []), c.key, c.title, c.folder],
           cwd: c.folder,
-          env: { RP_NODE: nodeBin(), RP_BIN: join(BIN, "rp.ts"), RP_REX: rexBin() },
+          env: { RP_NODE: nodeBin(), RP_BIN: join(BIN, "rp.ts"), RP_REX: rexBin(), ...(pinned ? { RP_PINNED: "1" } : {}) },
         },
       },
     },
@@ -63,9 +63,17 @@ export function apply(steps: Step[]): { failed: string[] } {
       } else if (s.do === "label") {
         api("session.set_window_label", { session_id: moved.get(s.tab) ?? s.tab.sessionId, window_id: s.tab.windowId, label: s.label });
       } else if (s.do === "close") {
+        const now = rexJson(["session", "inspect", s.tab.sessionId]).windows?.find((w: any) => w.window_id === s.tab.windowId);
+        const panes = (now?.layers ?? []).flatMap((l: any) => l.blocks ?? []);
+        if (panes.length !== 1 || panes[0].block_id !== s.tab.blocks[0].id) continue; // split or gone since the plan
         const p = blockProcess(s.tab.sessionId, s.tab.blocks[0].id);
         if (p.last_exit != null || atPrompt(p)) api("session.close_window", { session_id: s.tab.sessionId, window_id: s.tab.windowId });
-      } else if ((rexJson(["session", "inspect", s.sessionId]).windows ?? []).length === 0) rex(["session", "kill", s.sessionId]);
+      } else {
+        // Programs can also run detached from every tab, and killing the session would end them.
+        const tabs = rexJson(["session", "inspect", s.sessionId]).windows ?? [];
+        const programs = api("session.list_blocks", { session_id: s.sessionId })?.blocks ?? [];
+        if (!tabs.length && !programs.length) rex(["session", "kill", s.sessionId]);
+      }
     } catch (e: any) {
       failed.push(`${line(s)}: ${e.message}`);
     }
