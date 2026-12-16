@@ -107,3 +107,19 @@ test("tabs use the Node path the shortcut was installed with", () => {
     assert.equal(setup().rp("new", "pi", "--project", "a").made().layout.block.options.env.RP_NODE, "/bin/ls");
   } finally { delete process.env.RP_NODE; }
 });
+test("sync names untitled conversations, and a dry run does not", () => {
+  const { h, f, rp } = setup();
+  const work = import.meta.dirname; // a folder that isn't temporary
+  saved(h, "1", work, "please look at this long thing");
+  mkdirSync(join(h, "bin"));
+  writeFileSync(join(h, "bin/claude"), `#!/bin/sh\ncat > /dev/null\necho x >> "${h}/asked"\necho '["Long thing review"]'\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${join(h, "bin")}:${path}`;
+  try {
+    assert.match(rp("--dry-run").stdout, /1 untitled/);
+    assert.ok(!existsSync(join(h, "asked")));
+    const r = rp();
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.made().window_label, "○ Long thing review");
+  } finally { process.env.PATH = path; }
+});

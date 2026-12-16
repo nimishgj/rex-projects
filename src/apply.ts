@@ -10,7 +10,7 @@ const BIN = join(dirname(import.meta.dirname), "bin");
 export function createTab(sessionId: string, c: Conversation, start: boolean, pinned = false): { session_id: string; window_id: string } {
   const r = api("session.new_window", {
     session_id: sessionId,
-    window_label: tabLabel(start, c.agent, c.title),
+    window_label: tabLabel(start, c.title),
     focus: start,
     layout: {
       block: {
@@ -32,7 +32,7 @@ function line(s: Step): string {
   switch (s.do) {
     case "session": return `new session  ${s.project}`;
     case "move": return `move         ${s.tab.sessionLabel} / ${s.tab.label}  →  ${s.project}`;
-    case "create": return `add          ${s.project} / ${tabLabel(false, s.conversation.agent, s.conversation.title)}`;
+    case "create": return `add          ${s.project} / ${tabLabel(false, s.conversation.title)}`;
     case "label": return `rename       ${s.tab.label}  →  ${s.label}`;
     case "close": return `close        ${s.tab.sessionLabel} / ${s.tab.label}  (not loaded)`;
     case "removeIfEmpty": return `remove       empty session ${s.label}`;

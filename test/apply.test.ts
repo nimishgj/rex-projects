@@ -16,7 +16,7 @@ test("steps go to the session made for the project", () => {
   assert.deepEqual(args(move), { session_id: "s0", window_id: "w1", to_session_id: "new" });
   const made = args(f.calls().find((x) => x.includes("session.new_window"))!);
   assert.equal(made.session_id, "new");
-  assert.equal(made.window_label, "○ claude · T");
+  assert.equal(made.window_label, "○ T");
   assert.equal(made.layout.block.label, "rp:claude:1");
   assert.equal(made.focus, false);
 });

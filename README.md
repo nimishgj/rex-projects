@@ -5,8 +5,8 @@ browser: each project is a Rex session and each conversation is a tab.
 
 ```
 ▾ capo
-    ● claude · Fix drift check        running
-    ○ pi · Tenant config diff         not loaded; press Enter in the tab to open it
+    ● Fix drift check        running
+    ○ Tenant config diff     not loaded; press Enter in the tab to open it
 ```
 
 ## Setup
@@ -31,6 +31,12 @@ empty. It leaves alone the `fleet` session, plain shell tabs, and agents running
 
 A conversation that is already running is never opened twice. The tab tells you where it is, and switches to it if
 Remote Control is on in Rex's Settings > General.
+
+## Titles
+
+Conversations without a title of their own get a short one from Claude Haiku the next time you run `rp`. This sends
+their first few messages to Claude, once each, and uses your Claude plan. Titles are kept in
+`~/.cache/rex-projects/titles.json`; edit or delete entries there to change them. Tabs you named keep their names.
 
 ## Config
 

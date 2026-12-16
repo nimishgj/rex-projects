@@ -33,7 +33,7 @@ or write to Claude's or pi's session files.
 Temporary folders and sessions started by other programs (Claude `entrypoint` other than `cli`) are hidden.
 Older sessions open from a searchable list in Rex's command palette.
 
-**Tabs.** `○ claude · Title` is not loaded; `● claude · Title` is running. Rex has no way to gray out a tab,
+**Tabs.** `○ Title` is not loaded; `● Title` is running. Rex has no way to gray out a tab,
 so the dot carries that meaning. The user was told this.
 - Not loaded: a prompt with the title, the folder, and "Press Enter to open".
 - Enter: resumes that conversation in the folder it was recorded in, and the dot becomes ●.
@@ -79,7 +79,8 @@ stays in the current project. `rp new claude|pi [--project NAME] [--dir FOLDER]`
 - The shortcut and the older-sessions list are Rex custom actions in a separate Lua file. `rp install` adds one
   line to `~/.config/rex/init.lua` to load it, after saving a backup.
 - Agents start through an interactive zsh, so the user's `pi` shell function and its settings still apply.
-- Titles: Claude's title or pi's session name, otherwise the first message, shortened.
+- Titles: Claude's title or pi's session name, otherwise 2 to 5 words from Claude Haiku, written once and cached
+  (approved by the user after the first run). If that fails, the first message, shortened.
 - Session files total about 2 GB, so only the start and end of each file are read.
 - Unloaded tabs that fall outside the limits are closed by the next sync. Their conversations stay in the searchable list.
 - A moved tab the user named keeps its name, with ● in front.

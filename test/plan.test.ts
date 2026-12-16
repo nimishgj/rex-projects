@@ -27,7 +27,7 @@ test("an empty Rex gets a session and one tab per conversation", () => {
   assert.deepEqual(kinds(steps), ["session", "create", "create"]);
 });
 test("a finished layout needs nothing", () => {
-  const s = snap(tab("a", "○ claude · T1", { rp: "1" }), tab("a", "● claude · T2", { rp: "2", running: [run("2")] }), tab("a", "● disk full", { running: [run("3")] }));
+  const s = snap(tab("a", "○ T1", { rp: "1" }), tab("a", "● T2", { rp: "2", running: [run("2")] }), tab("a", "● disk full", { running: [run("3")] }));
   assert.deepEqual(plan(s, [conv("1"), conv("2"), conv("3")]), []);
 });
 test("a running agent moves to its project and the session it leaves is removed", () => {
@@ -56,47 +56,51 @@ test("a conversation running in two tabs moves both and creates none", () => {
   assert.ok(!kinds(steps).includes("create") && !kinds(steps).includes("close"));
 });
 test("an unloaded tab is closed when its conversation runs elsewhere", () => {
-  const idle = tab("a", "○ claude · T1", { rp: "1" });
+  const idle = tab("a", "○ T1", { rp: "1" });
   const steps = plan(snap(idle, tab("a", "● x", { running: [run("1")] })), [conv("1")]);
   assert.deepEqual(steps, [{ do: "close", tab: idle }]);
 });
 test("an unnamed tab is named after its conversation", () => {
   const steps = plan(snap(tab("a", "Window c3f132ec", { running: [run("1")] })));
-  assert.equal((steps[0] as any).label, "● claude · T1");
+  assert.equal((steps[0] as any).label, "● T1");
 });
 test("a named tab gets its name back when nothing runs in it", () => {
   const steps = plan(snap(tab("a", "● disk full")));
   assert.equal((steps[0] as any).label, "disk full");
 });
 test("an unloaded tab outside the limits, duplicated or dead is closed", () => {
-  assert.deepEqual(kinds(plan(snap(tab("a", "○ claude · T9", { rp: "9" }), tab("a", "x")))), ["close"]);
-  assert.deepEqual(kinds(plan(snap(tab("a", "○ claude · T1", { rp: "1" }), tab("a", "○ claude · T1", { rp: "1" })), [conv("1")])), ["close"]);
-  assert.deepEqual(kinds(plan(snap(tab("a", "○ claude · T1", { rp: "1", exited: true })), [conv("1")])), ["create", "close"]);
+  assert.deepEqual(kinds(plan(snap(tab("a", "○ T9", { rp: "9" }), tab("a", "x")))), ["close"]);
+  assert.deepEqual(kinds(plan(snap(tab("a", "○ T1", { rp: "1" }), tab("a", "○ T1", { rp: "1" })), [conv("1")])), ["close"]);
+  assert.deepEqual(kinds(plan(snap(tab("a", "○ T1", { rp: "1", exited: true })), [conv("1")])), ["create", "close"]);
 });
 test("a tab with more than one pane is never closed", () => {
-  assert.ok(!kinds(plan(snap(tab("a", "○ claude · T9", { rp: "9", panes: 2 })))).includes("close"));
+  assert.ok(!kinds(plan(snap(tab("a", "○ T9", { rp: "9", panes: 2 })))).includes("close"));
 });
 test("an unloaded tab with a stale dot or title is relabelled", () => {
-  assert.deepEqual(plan(snap(tab("a", "● claude · old", { rp: "1" })), [conv("1")]).map((s: any) => s.label), ["○ claude · T1"]);
+  assert.deepEqual(plan(snap(tab("a", "● old", { rp: "1" })), [conv("1")]).map((s: any) => s.label), ["○ T1"]);
 });
 test("a renamed project session is found by its tabs", () => {
-  const steps = plan(snap(tab("renamed", "○ claude · T1", { rp: "1" })), [conv("1"), conv("2")]);
+  const steps = plan(snap(tab("renamed", "○ T1", { rp: "1" })), [conv("1"), conv("2")]);
   assert.deepEqual(kinds(steps), ["create"]);
   assert.equal((steps[0] as any).sessionId, "s:renamed");
 });
 test("tab labels stay within Rex's 128 characters", () => {
-  assert.equal(tabLabel(false, "pi", "x"), "○ pi · x");
-  assert.equal([...tabLabel(true, "claude", "é".repeat(300))].length, 128);
+  assert.equal(tabLabel(false, "x"), "○ x");
+  assert.equal([...tabLabel(true, "é".repeat(300))].length, 128);
 });
 test("agents in temporary folders are reported as skipped", () => {
   const t = tab("y", "z", { running: [run("2", "/private/tmp/q")] });
   assert.deepEqual(skippedTabs(snap(t, tab("a", "x", { running: [run("1")] }), tab("fleet", "m", { running: [run("3", "/tmp")] }))), [t]);
 });
 test("an agent started in another folder stays in the project it was started from", () => {
-  const t = tab("a", "● claude · T1", { rp: "1", pinned: true, running: [run("1", "/h/b")] });
+  const t = tab("a", "● T1", { rp: "1", pinned: true, running: [run("1", "/h/b")] });
   assert.deepEqual(plan(snap(t)), []);
   assert.deepEqual([...keptIn(snap(t), [A, B])], [["claude:1", A]]);
 });
 test("a label cut at a space matches what Rex stores", () => {
-  assert.doesNotMatch(tabLabel(true, "pi", "x".repeat(120) + " yy"), / $/);
+  assert.doesNotMatch(tabLabel(true, "x".repeat(120) + " yy"), / $/);
+});
+test("labels from before titles were short are replaced", () => {
+  const steps = plan(snap(tab("a", "● pi · check the curr", { running: [run("1")] }), tab("a", "● claude · x", { running: [run("2")] })));
+  assert.deepEqual(steps.map((s: any) => s.label), ["● T1", "● T2"]);
 });

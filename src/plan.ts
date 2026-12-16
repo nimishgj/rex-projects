@@ -1,4 +1,4 @@
-import { type Agent, type Project, RESERVED } from "./config.ts";
+import { type Project, RESERVED } from "./config.ts";
 import type { Conversation } from "./conversations.ts";
 import { isPinned, keyOf, type Snapshot, type Tab } from "./live.ts";
 import { isHidden, projectFor } from "./projects.ts";
@@ -14,8 +14,8 @@ export type Step =
 
 const cut = (s: string) => [...s].slice(0, 128).join("").trimEnd(); // Rex trims labels too
 
-export function tabLabel(open: boolean, agent: Agent, title: string): string {
-  return cut(`${open ? "●" : "○"} ${agent} · ${title}`);
+export function tabLabel(open: boolean, title: string): string {
+  return cut(`${open ? "●" : "○"} ${title}`);
 }
 
 /** The Rex session of each project: by name, else the one holding most of its tabs. */
@@ -88,7 +88,8 @@ export function planSync(s: Snapshot, recent: Map<string, Conversation[]>, proje
       if (!project) continue;
       place(tab, project);
       const title = first.title ?? wanted.get(first.key)?.conversation.title ?? "untitled";
-      if (own || /^Window [0-9a-f]{8}$/.test(tab.label)) relabel(tab, tabLabel(true, first.agent, title));
+      // The last two forms are Rex's default name and the longer one rp used at first.
+      if (own || /^(Window [0-9a-f]{8}$|● (claude|pi) · )/.test(tab.label)) relabel(tab, tabLabel(true, title));
       else if (!tab.label.startsWith("● ")) relabel(tab, cut("● " + tab.label));
     } else if (!own) {
       if (tab.label.startsWith("● ")) relabel(tab, tab.label.slice(2));
@@ -98,7 +99,7 @@ export function planSync(s: Snapshot, recent: Map<string, Conversation[]>, proje
       if (want && !dead && !present.has(own)) {
         present.add(own);
         place(tab, want.project);
-        relabel(tab, tabLabel(false, want.conversation.agent, want.conversation.title));
+        relabel(tab, tabLabel(false, want.conversation.title));
       } else if (tab.blocks.length === 1) {
         closes.push({ do: "close", tab });
         leave(tab);

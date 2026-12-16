@@ -103,3 +103,11 @@ test("a conversation kept in another project counts there", () => {
   const r = pickRecent([c], { recentPerProject: 10, days: 14, projects: [a] }, homedir(), now, new Map([["pi:1", a]]));
   assert.deepEqual([...r.keys()], ["/h/a"]);
 });
+test("only untitled conversations carry their opening messages", () => {
+  const s = store();
+  s.claude("a", [user("one"), user("two")]);
+  s.claude("b", [user("one"), { type: "ai-title", aiTitle: "Named" }]);
+  const by = Object.fromEntries(s.read().map((c) => [c.id, c.opening]));
+  assert.equal(by.a, "one\ntwo");
+  assert.equal(by.b, undefined);
+});

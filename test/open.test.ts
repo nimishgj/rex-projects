@@ -38,7 +38,7 @@ test("a saved conversation resumes in its folder and the dot follows it", () => 
   const r = open(h, f.bin);
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(join(h, "started"), "utf8"), /work dir\|--resume c-1\n/);
-  assert.deepEqual(f.calls().filter((c) => c.includes("session.set_window_label")).map((c) => JSON.parse(c.at(-1)!).label), ["● claude · Title", "○ claude · Title"]);
+  assert.deepEqual(f.calls().filter((c) => c.includes("session.set_window_label")).map((c) => JSON.parse(c.at(-1)!).label), ["● Title", "○ Title"]);
   assert.deepEqual(r.next.slice(0, 3), ["claude:c-1", "Title", join(h, "work dir")]);
 });
 test("after the conversation changes, the new one is offered next", () => {

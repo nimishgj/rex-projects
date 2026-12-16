@@ -4,7 +4,8 @@ import { basename, join } from "node:path";
 import type { Agent, Config, Project } from "./config.ts";
 import { isHidden, projectFor } from "./projects.ts";
 
-export type Conversation = { key: string; agent: Agent; id: string; title: string; folder: string; file: string; modified: number };
+/** `opening` holds the first few messages, only when the conversation has no title of its own. */
+export type Conversation = { key: string; agent: Agent; id: string; title: string; folder: string; file: string; modified: number; opening?: string };
 
 export const stores = (home = homedir()) => ({ claudeDir: join(home, ".claude", "projects"), piDir: join(home, ".pi", "agent", "sessions") });
 const CHUNK = 256 * 1024;
@@ -32,8 +33,10 @@ function edges(file: string): any[] {
   }
 }
 
+const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ").trim();
+
 export function cleanTitle(text: string): string {
-  return [...text.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ").trim()].slice(0, 60).join("").trimEnd();
+  return [...oneLine(text)].slice(0, 60).join("").trimEnd();
 }
 
 function messageText(content: unknown): string {
@@ -42,16 +45,18 @@ function messageText(content: unknown): string {
   return content.filter((p) => p?.type === "text").map((p) => p.text).join(" ");
 }
 
-function firstMessage(lines: any[]): string {
+function firstMessages(lines: any[]): string[] {
+  const out: string[] = [];
   let notice = "";
   for (const l of lines) {
     if (l.isMeta || l.message?.role !== "user") continue;
-    const text = cleanTitle(messageText(l.message.content));
+    const text = oneLine(messageText(l.message.content)).slice(0, 600);
     if (!text || text.startsWith("<")) continue;
-    if (!text.startsWith("The conversation history before this point was compacted")) return text;
-    notice ||= text;
+    if (!text.startsWith("The conversation history before this point was compacted")) out.push(text);
+    else notice ||= text;
+    if (out.length === 3) break;
   }
-  return notice;
+  return out.length || !notice ? out : [notice];
 }
 
 function parse(agent: Agent, file: string, modified: number): Conversation | undefined {
@@ -69,8 +74,11 @@ function parse(agent: Agent, file: string, modified: number): Conversation | und
     folder = head?.cwd;
     name = lines.findLast((l) => l.type === "session_info" && l.name)?.name;
   }
-  const title = cleanTitle(name ?? "") || firstMessage(lines);
-  return id && folder && title ? { key: `${agent}:${id}`, agent, id, title, folder, file, modified } : undefined;
+  const own = cleanTitle(name ?? "");
+  const opening = own ? [] : firstMessages(lines);
+  const title = own || cleanTitle(opening[0] ?? "");
+  if (!id || !folder || !title) return;
+  return { key: `${agent}:${id}`, agent, id, title, folder, file, modified, ...(own ? {} : { opening: opening.join("\n") }) };
 }
 
 export function readConversations(o: { claudeDir: string; piDir: string; since?: number }): Conversation[] {

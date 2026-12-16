@@ -5,10 +5,11 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { conversationOfPid, pidsWith } from "./agents.ts";
 import { type Agent, shortenHome } from "./config.ts";
-import { readConversations, stores } from "./conversations.ts";
+import { stores } from "./conversations.ts";
 import { blockLabel, snapshot } from "./live.ts";
 import { tabLabel } from "./plan.ts";
 import { api, rex, rexJson } from "./rex.ts";
+import { savedConversations } from "./titles.ts";
 
 /** How to start an agent: bin/run-agent.zsh does the work. Values travel in the environment, since a .zshrc can overwrite "$@". */
 export function agentCommand(agent: Agent, id: string, folder: string, exists: boolean): { command: string[]; env: Record<string, string> } {
@@ -67,7 +68,7 @@ export async function open(key: string, title: string, folder: string, next: str
   const label = (isOpen: boolean) =>
     quietly(() => {
       const me = rexJson(["whoami"]);
-      api("session.set_window_label", { session_id: me.session_id, window_id: me.window_id, label: tabLabel(isOpen, agent, title) });
+      api("session.set_window_label", { session_id: me.session_id, window_id: me.window_id, label: tabLabel(isOpen, title) });
       if (`${agent}:${id}` !== key) api("session.set_block_label", { session_id: me.session_id, block_id: me.block_id, label: blockLabel(`${agent}:${id}`, pinned) });
     });
   label(true);
@@ -89,7 +90,7 @@ export async function open(key: string, title: string, folder: string, next: str
   });
   clearInterval(watch);
 
-  const saved = readConversations(stores(home)).find((c) => c.key === `${agent}:${id}`);
+  const saved = savedConversations(home).find((c) => c.key === `${agent}:${id}`);
   if (saved) ({ title, folder } = saved);
   else if (`${agent}:${id}` !== key) title = "New session"; // cleared, then quit before a message was sent
   offer();
