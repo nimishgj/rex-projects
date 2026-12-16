@@ -1,0 +1,107 @@
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import type { Agent, Config } from "./config.ts";
+import { isHidden, projectFor } from "./projects.ts";
+
+export type Conversation = { key: string; agent: Agent; id: string; title: string; folder: string; file: string; modified: number };
+
+export const STORES = { claudeDir: join(homedir(), ".claude", "projects"), piDir: join(homedir(), ".pi", "agent", "sessions") };
+const CHUNK = 256 * 1024;
+
+/** Parsed lines from the start and end of a file. These files can be hundreds of MB. */
+function edges(file: string): any[] {
+  const fd = openSync(file, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const part = (from: number, length: number) => {
+      const b = Buffer.alloc(length);
+      return b.toString("utf8", 0, readSync(fd, b, 0, length, from));
+    };
+    const text = size <= 2 * CHUNK ? part(0, size) : part(0, CHUNK) + "\n" + part(size - CHUNK, CHUNK);
+    return text.split("\n").flatMap((line) => {
+      try {
+        const v = JSON.parse(line);
+        return v && typeof v === "object" ? [v] : [];
+      } catch {
+        return []; // blank, cut off, or still being written
+      }
+    });
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function cleanTitle(text: string): string {
+  return [...text.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ").trim()].slice(0, 60).join("");
+}
+
+function messageText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.filter((p) => p?.type === "text").map((p) => p.text).join(" ");
+}
+
+function firstMessage(lines: any[]): string {
+  for (const l of lines) {
+    if (l.isMeta || l.message?.role !== "user") continue;
+    const text = cleanTitle(messageText(l.message.content));
+    if (text && !text.startsWith("<")) return text;
+  }
+  return "";
+}
+
+function parse(agent: Agent, file: string, modified: number): Conversation | undefined {
+  const lines = edges(file);
+  let id: string | undefined, folder: string | undefined, name: string | undefined;
+  if (agent === "claude") {
+    // pi's Claude bridge copies its conversations here: they start as "cli" and end as "sdk-ts".
+    if ((lines.findLast((l) => l.entrypoint)?.entrypoint ?? "cli") !== "cli") return;
+    id = basename(file, ".jsonl");
+    folder = lines.find((l) => l.cwd)?.cwd;
+    name = lines.findLast((l) => l.type === "ai-title" && l.aiTitle)?.aiTitle;
+  } else {
+    const head = lines.find((l) => l.type === "session");
+    id = head?.id;
+    folder = head?.cwd;
+    name = lines.findLast((l) => l.type === "session_info" && l.name)?.name;
+  }
+  const title = cleanTitle(name ?? "") || firstMessage(lines);
+  return id && folder && title ? { key: `${agent}:${id}`, agent, id, title, folder, file, modified } : undefined;
+}
+
+export function readConversations(o: { claudeDir: string; piDir: string; since?: number }): Conversation[] {
+  const out: Conversation[] = [];
+  for (const [agent, dir] of [["claude", o.claudeDir], ["pi", o.piDir]] as const) {
+    if (!existsSync(dir)) continue;
+    for (const sub of readdirSync(dir, { withFileTypes: true })) {
+      if (!sub.isDirectory()) continue;
+      for (const f of readdirSync(join(dir, sub.name))) {
+        if (!f.endsWith(".jsonl")) continue;
+        const file = join(dir, sub.name, f);
+        try {
+          const modified = statSync(file).mtimeMs;
+          if (o.since && modified < o.since) continue;
+          const c = parse(agent, file, modified);
+          if (c) out.push(c);
+        } catch {
+          // removed or unreadable while we were reading
+        }
+      }
+    }
+  }
+  return out.sort((a, b) => b.modified - a.modified);
+}
+
+/** The newest conversations of each project, by project folder. */
+export function pickRecent(cs: Conversation[], c: Config, home: string, now: number): Map<string, Conversation[]> {
+  const out = new Map<string, Conversation[]>();
+  for (const x of cs) {
+    if (x.modified < now - c.days * 86_400_000 || isHidden(x.folder) || !existsSync(x.folder)) continue;
+    const p = projectFor(x.folder, c.projects, home);
+    if (!p) continue;
+    const list = out.get(p.folder) ?? [];
+    if (list.length < c.recentPerProject) out.set(p.folder, [...list, x]);
+  }
+  return out;
+}
