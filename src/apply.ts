@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path";
 import type { Conversation } from "./conversations.ts";
-import { atPrompt, blockLabel, type Tab } from "./live.ts";
+import { atPrompt, blockLabel, hasEnded, type Tab } from "./live.ts";
 import { type Step, tabLabel } from "./plan.ts";
 import { api, blockProcess, nodeBin, rex, rexBin, rexJson } from "./rex.ts";
 
@@ -31,6 +31,7 @@ export function createTab(sessionId: string, c: Conversation, start: boolean, pi
 function line(s: Step): string {
   switch (s.do) {
     case "session": return `new session  ${s.project}`;
+    case "name": return `rename       session ${s.from}  →  ${s.project}`;
     case "move": return `move         ${s.tab.sessionLabel} / ${s.tab.label}  →  ${s.project}`;
     case "create": return `add          ${s.project} / ${tabLabel(false, s.conversation.title)}`;
     case "label": return `rename       ${s.tab.label}  →  ${s.label}`;
@@ -55,6 +56,7 @@ export function apply(steps: Step[]): { failed: string[] } {
   for (const s of steps) {
     try {
       if (s.do === "session") made.set(s.project, api("session.create", { label: s.project }).session_id);
+      else if (s.do === "name") api("session.set_label", { session_id: s.sessionId, label: s.project });
       else if (s.do === "create") createTab(target(s), s.conversation, false);
       else if (s.do === "move") {
         const to = target(s);
@@ -67,7 +69,7 @@ export function apply(steps: Step[]): { failed: string[] } {
         const panes = (now?.layers ?? []).flatMap((l: any) => l.blocks ?? []);
         if (panes.length !== 1 || panes[0].block_id !== s.tab.blocks[0].id) continue; // split or gone since the plan
         const p = blockProcess(s.tab.sessionId, s.tab.blocks[0].id);
-        if (p.last_exit != null || atPrompt(p)) api("session.close_window", { session_id: s.tab.sessionId, window_id: s.tab.windowId });
+        if (hasEnded(p) || atPrompt(p)) api("session.close_window", { session_id: s.tab.sessionId, window_id: s.tab.windowId });
       } else {
         // Programs can also run detached from every tab, and killing the session would end them.
         const tabs = rexJson(["session", "inspect", s.sessionId]).windows ?? [];

@@ -29,8 +29,23 @@ empty. It leaves alone the `fleet` session, plain shell tabs, and agents running
 - **Open Claude or pi Session…** in Rex's command palette finds any saved conversation.
 - `rp new claude|pi [--project NAME] [--dir FOLDER]` starts an agent from a shell.
 
+**After a restart** of Rex or your Mac, Rex brings back every project and tab. Run `rp` once to repair ○ tabs, which Rex
+brings back as plain shells. Claude resumes by itself if Rex's hook is installed (`rex skill setup`); pi does from
+releases after 1.6.1.
+
+If agents keep renaming your projects, run `rex skill setup --session-naming=false`. `rp` also puts the names back.
+
 A conversation that is already running is never opened twice. The tab tells you where it is, and switches to it if
 Remote Control is on in Rex's Settings > General.
+
+## Skill for agents
+
+`skills/rex-projects` teaches Claude and pi to start sessions and add projects for you. Link it where they look:
+
+```sh
+ln -s "$PWD/skills/rex-projects" ~/.claude/skills/rex-projects    # Claude
+ln -s "$PWD/skills/rex-projects" ~/.agents/skills/rex-projects    # pi
+```
 
 ## Titles
 

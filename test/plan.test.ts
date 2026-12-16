@@ -79,10 +79,11 @@ test("a tab with more than one pane is never closed", () => {
 test("an unloaded tab with a stale dot or title is relabelled", () => {
   assert.deepEqual(plan(snap(tab("a", "● old", { rp: "1" })), [conv("1")]).map((s: any) => s.label), ["○ T1"]);
 });
-test("a renamed project session is found by its tabs", () => {
+test("a renamed project session is found by its tabs and gets its name back", () => {
   const steps = plan(snap(tab("renamed", "○ T1", { rp: "1" })), [conv("1"), conv("2")]);
-  assert.deepEqual(kinds(steps), ["create"]);
-  assert.equal((steps[0] as any).sessionId, "s:renamed");
+  assert.deepEqual(steps[0], { do: "name", sessionId: "s:renamed", from: "renamed", project: "a" });
+  assert.deepEqual(kinds(steps), ["name", "create"]);
+  assert.equal((steps[1] as any).sessionId, "s:renamed");
 });
 test("tab labels stay within Rex's 128 characters", () => {
   assert.equal(tabLabel(false, "x"), "○ x");

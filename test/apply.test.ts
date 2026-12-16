@@ -66,3 +66,10 @@ test("a session Rex already removed is not a failure", () => {
   fakeRex([["session inspect", { fail: 'session target "s0" not found' }]]);
   assert.deepEqual(apply([{ do: "removeIfEmpty", sessionId: "s0", label: "task" }]).failed, []);
 });
+test("a tab left as a plain shell by a Rex restart is closed", () =>
+  assert.ok(closed([["session inspect", one(["bw1"])], ["process", { last_exit: null, foreground: { pid: 1, argv0: "-zsh", name: "zsh" } }]])));
+test("a project's session gets its name back", () => {
+  const f = fakeRex([]);
+  assert.deepEqual(apply([{ do: "name", sessionId: "s5", from: "x", project: "a" }]).failed, []);
+  assert.deepEqual(args(f.calls()[0]), { session_id: "s5", label: "a" });
+});

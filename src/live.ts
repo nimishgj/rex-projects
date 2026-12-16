@@ -31,6 +31,12 @@ export function atPrompt(process: any): boolean {
   return !process?.foreground || ["login", "sh", "bash", "dash"].includes(program(process.foreground));
 }
 
+/** True when one of our tabs is done: its script ended, or a Rex restart replaced it with a plain login shell. */
+export function hasEnded(process: any): boolean {
+  const front = process?.foreground;
+  return process?.last_exit != null || (String(front?.argv0 ?? "").startsWith("-") && /sh$/.test(program(front)));
+}
+
 function runningIn(process: any, block: { id: string; label: string }, home: string): Running | undefined {
   const own = keyOf(block.label);
   const found = [process.foreground, ...(process.ancestors ?? [])].find((p) => ["claude", "pi"].includes(program(p)));
@@ -59,7 +65,7 @@ export function snapshot(home = homedir()): Snapshot {
         const block = { id: b.block_id, label: b.label ?? "", exited: false };
         try {
           const p = blockProcess(s.id, block.id);
-          block.exited = p.last_exit != null;
+          block.exited = keyOf(block.label) ? hasEnded(p) : p.last_exit != null;
           const r = block.exited ? undefined : runningIn(p, block, home);
           if (r) tab.running.push(r);
         } catch {

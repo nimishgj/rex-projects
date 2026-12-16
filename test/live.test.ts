@@ -50,3 +50,9 @@ test("our prompt is idle when Rex reports macOS login in front", () => {
     ["-b b1", { last_exit: null, foreground: { pid: 5, name: "login", path: "/usr/bin/login" } }]]);
   assert.deepEqual(snapshot(home()).tabs[0].running, []);
 });
+test("our tab that a Rex restart turned into a plain shell counts as ended", () => {
+  const shell = { last_exit: null, foreground: { pid: 5, argv0: "-zsh", name: "zsh", cwd: "/h/a" }, ancestors: [{ pid: 4, name: "login" }] };
+  fakeRex([["ls --json", { sessions: [{ session_id: "s1", label: "L" }] }], ["session inspect s1", { windows: [win("w1", "○ x", [["b1", "rp:pi:y"]]), win("w2", "mine", [["b2", "shell"]])] }], ["-b b", shell]]);
+  const s = snapshot(home());
+  assert.deepEqual(s.tabs.map((t) => [t.running.length, t.blocks[0].exited]), [[0, true], [0, false]]);
+});

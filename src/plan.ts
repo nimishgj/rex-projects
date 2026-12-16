@@ -6,6 +6,7 @@ import { isHidden, projectFor } from "./projects.ts";
 /** `sessionId` is set when the project already has a Rex session. */
 export type Step =
   | { do: "session"; project: string }
+  | { do: "name"; sessionId: string; from: string; project: string }
   | { do: "move"; tab: Tab; project: string; sessionId?: string }
   | { do: "create"; project: string; sessionId?: string; conversation: Conversation }
   | { do: "label"; tab: Tab; label: string }
@@ -116,6 +117,11 @@ export function planSync(s: Snapshot, recent: Map<string, Conversation[]>, proje
   for (const step of steps) if (step.do === "move" && step.sessionId) left.set(step.sessionId, (left.get(step.sessionId) ?? 0) + 1);
   const touched = new Set([...steps, ...closes].flatMap((x) => (x.do === "move" || x.do === "close" ? [x.tab.sessionId] : [])));
   return [
+    // Agents sometimes rename the session they run in; the project's name wins.
+    ...[...sessions].flatMap(([project, sessionId]): Step[] => {
+      const from = s.sessions.find((x) => x.id === sessionId)!.label;
+      return from === project ? [] : [{ do: "name", sessionId, from, project }];
+    }),
     ...[...needed].map((project): Step => ({ do: "session", project })),
     ...steps,
     ...closes,
